@@ -1,0 +1,16 @@
+# Experiment outputs and inputs
+results*/
+figures/
+data/
+!Linear/data/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Logs
+*.log
+
+# macOS
+.DS_Store

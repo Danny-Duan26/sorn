@@ -1,0 +1,169 @@
+# Configuration for the main comparison figure (figures/main_comparison.pdf).
+#
+# Every setting the figure uses is here, so each column is built by a plain
+#
+#     python main.py --problem gaussian
+#     python main.py --problem kd_cat
+#     python main.py --problem gene
+#     python plotting/hessian_rank_profile.py
+#     python plotting/collect_main_figure.py
+#     python plotting/plot_main_figure.py
+#
+# with no --set and no --tag.  The global `solvers:` list holds the settings
+# two of the three problems share; `gene`, whose runs cost hours apiece and
+# were given smaller iteration caps, overrides them in its own `solvers:`
+# block (null drops a key, so the solver's own default applies).
+#
+# The middle column is kd_cat.  kd_dog and kd_coffee are the other two
+# instances of the same construction; neither is in the figure.
+
+# ─── Problem Setup ────────────────────────────────────────────────────────────
+problem:
+  epsilon: 0.01
+
+  # Optional, for any problem block (applied after generation, truncate first):
+  #   truncate:   <int>    keep this many largest entries per marginal
+  #   delta:      <float>  marginal smoothing weight (0 = off)
+  #   delta_mode: mixture | additive   (default: mixture)
+  #
+  # rank and L_H are problem-level because they are tied to the problem, not
+  # to the method: rank is handed to every sketching solver (SORN's k, Newton
+  # Sketch's and SGN's and SSCN's sketch_dim, Krylov-CRN's lanczos_iter) so
+  # that they are compared at equal sketch size, and L_H to GRN and SORN.
+
+  # gaussian-specific
+  gaussian:
+    n: 2000
+    mean_a: 0.3
+    mean_b: 0.7
+    std_a: 0.001
+    std_b: 0.001
+    seed: 42
+    # 50, not the 2n=4000 dual dimension and not the 300 this file used to
+    # carry: the Hessian's diagonal reaches 99% of its trace by rank 21
+    # (plotting/hessian_rank_profile.py), so 50 is already past the point
+    # where more sketch buys curvature.  This is the k drawn in the figure's
+    # top row.
+    rank: 50
+    L_H: 0.001
+    max_time: 100
+
+  # gene-specific.  One run here is 10-70 minutes, so the budgets are smaller
+  # than the other two problems' and live in the per-problem block below.
+  gene:
+    min_cells: 10
+    n_pca_comps: 30
+    seed: 42
+    rank: 2000
+    L_H: 0.001
+    max_time: 4000
+    solvers:
+      Sinkhorn:        {max_iter: 5000, max_time: 2000}
+      Newton:          {max_iter: 100}
+      GRN:             {max_iter: 600}
+      SORN:            {max_iter: 600}
+      Sinkhorn_Newton: {max_iter: 100}
+      Newton_Sketch:   {max_iter: 100}
+      SGN:             {max_iter: 100}
+      KCRN:            {max_iter: 100}
+      SSCN:            {max_iter: 100}
+      AGD:             {max_iter: 200000}
+      # Not a typo and not an oversight: on gene, L-BFGS does better with the
+      # old defaults (4.5e-02 after 709 iterations) than with the tuned ones
+      # (5.1e-01 after 341), both stopped by the 4000 s clock, so the figure
+      # shows the stronger of the two.  m and H0 are named here because the
+      # run predates the default change and its record stores only max_iter.
+      LBFGS:           {max_iter: 5000, m: 20, H0: 0.001}
+
+  kd_cat:
+    teacher: resnet50
+    student: resnet18
+    image: img_chelsea.jpg
+    temperature: 0.5
+    rank: 10
+    L_H: 0.1
+    max_time: 100
+
+  kd_dog:
+    teacher: resnet50
+    student: resnet18
+    image: dog.jpg        # path to image file
+    temperature: 0.5
+    rank: 50
+    L_H: 0.1
+    max_time: 100
+
+  kd_coffee:
+    teacher: resnet50
+    student: resnet18
+    image: img_coffee.jpg
+    temperature: 0.5
+    rank: 50
+    L_H: 0.1
+    max_time: 100
+
+# ─── Solvers ──────────────────────────────────────────────────────────────────
+#
+# max_iter is set so that the method, not the cap, decides where a run stops:
+# every one of these ends either at tolerance or on the problem's max_time.
+# The first-order methods need a cap in the hundreds of thousands to reach the
+# clock at all.
+solvers:
+  - name: Sinkhorn
+    max_iter: 20000
+
+  # Log-domain Sinkhorn: same iteration, stabilised. The right baseline to
+  # quote at small epsilon, where exp(-C/eps) underflows and the plain
+  # scaling form above goes non-finite (KD, eps<=0.005: dies at iteration 68).
+  # Not in the main figure, which is at eps=0.01.
+  - name: Sinkhorn_Log
+    max_iter: 20000
+
+  - name: Newton
+    max_iter: 2000
+    L_H: 0.005
+    reg: false
+
+  - name: GRN
+    max_iter: 2000
+    reg: true
+
+  - name: SORN
+    max_iter: 2000
+
+  - name: Sinkhorn_Newton
+    max_iter: 2000
+
+  - name: Newton_Sketch
+    max_iter: 2000
+
+  - name: SGN
+    max_iter: 2000
+    L: 0.01
+
+  - name: KCRN
+    max_iter: 2000
+
+  - name: SSCN
+    max_iter: 2000
+
+  # alpha/momentum and m/H0 repeat the defaults now set in solvers.py.  They
+  # are written out anyway because build_filename() names a result file after
+  # the config entries only: left implicit, a run under the new defaults would
+  # land on the same filename as the old-default runs that back the published
+  # gene column and overwrite them with a different algorithm.  Spelled out,
+  # the filename records which settings produced the file.
+  - name: AGD
+    max_iter: 200000
+    alpha: 0.01
+    momentum: true
+
+  - name: LBFGS
+    max_iter: 200000
+    m: 50
+    H0: 0.1
+
+# ─── Output ───────────────────────────────────────────────────────────────────
+output:
+  results_dir: results
+  figures_dir: figures
